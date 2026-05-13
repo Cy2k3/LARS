@@ -1,12 +1,9 @@
 import mimetypes
-import pytesseract
-from PIL import Image, ImageFilter, ImageEnhance, ImageOps
-import fitz  
+from PIL import Image
+import fitz
 import docx
 import json
 import google.generativeai as genai
-
-pytesseract.pytesseract.tesseract_cmd = r"C:\\Program Files\\Tesseract-OCR\\tesseract.exe"
 
 # Set up Gemini API
 with open("config.json") as f:
@@ -28,30 +25,22 @@ def call_gemini(prompt, history=None):
     except Exception as e:
         return f"Error communicating with AI: {e}"
 
-def preprocess_image(image):
-    # Convert to grayscale
-    gray = image.convert("L")
-    # Increase contrast
-    enhancer = ImageEnhance.Contrast(gray)
-    gray = enhancer.enhance(2.0)
-    # Binarize and sharpen
-    binary = gray.point(lambda x: 0 if x < 140 else 255, '1')
-    return binary.filter(ImageFilter.SHARPEN)
-
 def handle_input(text, history):
     prompt = f"Act as a tutor. Help with this student input: {text}"
     return call_gemini(prompt, history)
 
 def process_file(file_path):
     mimetype, _ = mimetypes.guess_type(file_path)
-    content = ""
 
     try:
         if mimetype and 'image' in mimetype:
             image = Image.open(file_path)
-            processed = preprocess_image(image)
-            content = pytesseract.image_to_string(processed, config='--psm 6')
-        elif file_path.endswith(".pdf"):
+            prompt = "Act as a study assistant. Read this project/document and help. Format mathematical expressions clearly in LaTeX if possible."
+            response = model.generate_content([prompt, image])
+            return response.text.strip()
+
+        content = ""
+        if file_path.endswith(".pdf"):
             doc = fitz.open(file_path)
             content = "\n".join([page.get_text() for page in doc])
         elif file_path.endswith(".docx"):

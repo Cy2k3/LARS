@@ -31,23 +31,33 @@ def resize_image(image_path, size):
     img = img.resize(size, Image.Resampling.LANCZOS)
     return ImageTk.PhotoImage(img)
 
-def send_message():
+def send_message(event=None):
     user_input = entry.get()
     if user_input.strip():
         chat_area.insert(tk.END, "You: " + user_input + "\n")
+        chat_area.see(tk.END)
         recorded_chat.append(("You", user_input))
         conversation_history.append({"role": "user", "parts": [user_input]})
-        response = handle_input(user_input, conversation_history)
-        conversation_history.append({"role": "model", "parts": [response]})
-        if "$" in response:
-            chat_area.insert(tk.END, "LARS: ", "latex")
-            chat_area.insert(tk.END, response + "\n", "latex")
-        else:
-            chat_area.insert(tk.END, "LARS: " + response + "\n")
-        recorded_chat.append(("LARS", response))
-        set_skip_flag(False)
-        speak(response)
         entry.delete(0, tk.END)
+
+        def background_task():
+            response = handle_input(user_input, conversation_history)
+            conversation_history.append({"role": "model", "parts": [response]})
+
+            def update_gui():
+                if "$" in response:
+                    chat_area.insert(tk.END, "LARS: ", "latex")
+                    chat_area.insert(tk.END, response + "\n", "latex")
+                else:
+                    chat_area.insert(tk.END, "LARS: " + response + "\n")
+                chat_area.see(tk.END)
+                recorded_chat.append(("LARS", response))
+                set_skip_flag(False)
+
+            chat_area.after(0, update_gui)
+            speak(response)
+
+        threading.Thread(target=background_task, daemon=True).start()
 
 def upload_file():
     file_path = filedialog.askopenfilename(filetypes=[
@@ -59,11 +69,21 @@ def upload_file():
     ])
     if file_path:
         chat_area.insert(tk.END, f"[File uploaded: {file_path}]\n")
-        response = process_file(file_path)
-        chat_area.insert(tk.END, "LARS: " + response + "\n")
-        recorded_chat.append(("LARS", response))
-        set_skip_flag(False)
-        speak(response)
+        chat_area.see(tk.END)
+
+        def background_task():
+            response = process_file(file_path)
+
+            def update_gui():
+                chat_area.insert(tk.END, "LARS: " + response + "\n")
+                chat_area.see(tk.END)
+                recorded_chat.append(("LARS", response))
+                set_skip_flag(False)
+
+            chat_area.after(0, update_gui)
+            speak(response)
+
+        threading.Thread(target=background_task, daemon=True).start()
 
 def toggle_voice():
     global is_listening
@@ -73,18 +93,28 @@ def toggle_voice():
     else:
         mic_button.config(image=mic_on_img)
         is_listening = True
-        threading.Thread(target=voice_input).start()
+        threading.Thread(target=voice_input, daemon=True).start()
 
 def voice_input():
     user_input = listen()
-    chat_area.insert(tk.END, "You (voice): " + user_input + "\n")
+    def update_gui_user():
+        chat_area.insert(tk.END, "You (voice): " + user_input + "\n")
+        chat_area.see(tk.END)
+    chat_area.after(0, update_gui_user)
+
     recorded_chat.append(("You", user_input))
     conversation_history.append({"role": "user", "parts": [user_input]})
+
     response = handle_input(user_input, conversation_history)
     conversation_history.append({"role": "model", "parts": [response]})
-    chat_area.insert(tk.END, "LARS: " + response + "\n")
-    recorded_chat.append(("LARS", response))
-    set_skip_flag(False)
+
+    def update_gui_lars():
+        chat_area.insert(tk.END, "LARS: " + response + "\n")
+        chat_area.see(tk.END)
+        recorded_chat.append(("LARS", response))
+        set_skip_flag(False)
+
+    chat_area.after(0, update_gui_lars)
     speak(response)
 
 def save_chat():
@@ -129,6 +159,8 @@ def launch_gui():
 
     entry = tk.Entry(input_frame, width=50, font=FONT, bg="#2a2d36", fg=TEXT_COLOR, insertbackground=TEXT_COLOR)
     entry.pack(side=tk.LEFT, padx=5, pady=5, fill=tk.X, expand=True)
+    entry.focus_set()
+    window.bind("<Return>", send_message)
 
     send_button = tk.Button(input_frame, text="Send", command=send_message, bg=ACCENT_COLOR, fg="white", font=FONT)
     send_button.pack(side=tk.LEFT, padx=5, pady=5)
@@ -171,6 +203,7 @@ def launch_gui():
         response = response_template.format(subject.capitalize())
         chat_area.insert(tk.END, "You: " + user_input + "\n")
         chat_area.insert(tk.END, "LARS: " + response + "\n")
+        chat_area.see(tk.END)
         recorded_chat.append(("You", user_input))
         recorded_chat.append(("LARS", response))
         conversation_history.append({"role": "user", "parts": [user_input]})
